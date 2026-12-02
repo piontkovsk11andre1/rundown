@@ -27,7 +27,11 @@
 - Document callable authoring contracts, observability and testing through the
   shared CLI/MCP reference and Skill; simplify the callback example and ship tests.
 
-## 2.0.0-rc.3 — unreleased
+## 2.0.0-rc.4 — unreleased
+
+- Select an advertised ACP model per invocation before prompting a new or resumed session.
+
+## 2.0.0-rc.3
 
 - Add `@p10i/rundown/acp` for local agent sessions with scoped callbacks, optional transcript recording, and invocation-correlated logs, metrics and tracing.
 

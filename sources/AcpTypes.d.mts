@@ -17,6 +17,8 @@ export interface AcpEvent {
 }
 export interface AcpInvocation {
   prompt: string;
+  /** Exact model value ID offered by the agent for this session. */
+  model?: string;
   cwd?: string;
   signal?: AbortSignal;
   timeoutMs?: number;

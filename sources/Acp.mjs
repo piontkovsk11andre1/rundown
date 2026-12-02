@@ -16,6 +16,11 @@ const failure = (code, message) =>
 /** @param {import('./types.mjs').InvocationContext} context @param {import('./AcpTypes.mjs').AcpConnection} connection @param {import('./AcpTypes.mjs').AcpInvocation} input @returns {Promise<import('./AcpTypes.mjs').AcpResult>} */
 export async function invokeAcp(context, connection, input) {
   if (
+    input.model !== undefined &&
+    (typeof input.model !== "string" || !input.model.trim())
+  )
+    throw failure("INPUT", "Expected a non-empty ACP model ID");
+  if (
     !connection.command ||
     typeof input.prompt !== "string" ||
     !Object.hasOwn(input.callbacks, input.terminal)
@@ -233,16 +238,67 @@ export async function invokeAcp(context, connection, input) {
                     },
                   ],
                 };
+                let session;
                 if (input.sessionId) {
                   if (!init.agentCapabilities.loadSession)
                     throw failure("CAPABILITY", "Agent cannot resume sessions");
-                  await client.loadSession({
+                  session = await client.loadSession({
                     ...params,
                     sessionId: input.sessionId,
                   });
                   sessionId = input.sessionId;
-                } else ({ sessionId } = await client.newSession(params));
+                } else {
+                  session = await client.newSession(params);
+                  sessionId = session.sessionId;
+                }
                 check();
+                if (input.model !== undefined) {
+                  const selectors = (session.configOptions ?? []).filter(
+                    (o) => o.category === "model" && o.type === "select",
+                  );
+                  const selector = selectors[0];
+                  if (selectors.length !== 1 || selector?.type !== "select")
+                    throw failure(
+                      "MODEL",
+                      "Expected one advertised ACP model selector",
+                    );
+                  const available = selector.options.flatMap((o) =>
+                    "group" in o ? o.options.map((v) => v.value) : [o.value],
+                  );
+                  const detail = `Requested model ${JSON.stringify(input.model)}; available: ${JSON.stringify(available)}`;
+                  if (!available.includes(input.model))
+                    throw failure("MODEL", detail);
+                  if (selector.currentValue !== input.model) {
+                    let response;
+                    try {
+                      response = await client.setSessionConfigOption({
+                        sessionId,
+                        configId: selector.id,
+                        value: input.model,
+                      });
+                    } catch (cause) {
+                      check();
+                      throw new RundownError(
+                        "RUNDOWN_ACP_MODEL",
+                        `Agent failed to select model. ${detail}`,
+                        { cause },
+                      );
+                    }
+                    check();
+                    if (
+                      !response.configOptions.some(
+                        (o) =>
+                          o.id === selector.id &&
+                          o.type === "select" &&
+                          o.currentValue === input.model,
+                      )
+                    )
+                      throw failure(
+                        "MODEL",
+                        `Agent did not confirm selection. ${detail}`,
+                      );
+                  }
+                }
                 active = true;
                 record({
                   type: "session",

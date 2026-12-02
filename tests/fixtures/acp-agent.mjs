@@ -4,6 +4,29 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 const send = (msg) =>
   process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...msg }) + "\n");
 let servers;
+let selected = "fixture/fast",
+  changes = 0;
+const modelOptions = () => [
+  {
+    id: "engine-choice",
+    name: "Engine",
+    category: "model",
+    type: "select",
+    currentValue: selected,
+    options: [
+      {
+        group: "fixture",
+        name: "Fixture",
+        options: [
+          "fixture/fast",
+          "fixture/full",
+          "fixture/ignored",
+          "fixture/rejected",
+        ].map((value) => ({ value, name: value })),
+      },
+    ],
+  },
+];
 async function reply({ id, method, params }) {
   const result = (value) => send({ id, result: value });
   if (method === "initialize")
@@ -24,7 +47,25 @@ async function reply({ id, method, params }) {
           },
         },
       });
-    return result(method === "session/new" ? { sessionId: "fixture" } : {});
+    return result({
+      ...(method === "session/new" ? { sessionId: "fixture" } : {}),
+      ...(params.sessionId === "no-selector"
+        ? {}
+        : { configOptions: modelOptions() }),
+    });
+  }
+  if (method === "session/set_config_option") {
+    if (
+      params.configId !== "engine-choice" ||
+      params.value === "fixture/rejected"
+    )
+      return send({
+        id,
+        error: { code: -32602, message: "Rejected selection" },
+      });
+    changes++;
+    if (params.value !== "fixture/ignored") selected = params.value;
+    return result({ configOptions: modelOptions() });
   }
   if (method !== "session/prompt") return;
   const mode = params.prompt[0].text;
@@ -36,11 +77,14 @@ async function reply({ id, method, params }) {
       sessionId: "fixture",
       update: {
         sessionUpdate: "agent_message_chunk",
-        content: { type: "text", text: "visible" },
+        content: {
+          type: "text",
+          text: mode === "model-status" ? `${selected}:${changes}` : "visible",
+        },
       },
     },
   });
-  if (mode !== "no-result") {
+  if (mode !== "no-result" && mode !== "model-status") {
     const endpoint = servers.find((s) => s.name === "rundown_callbacks");
     const mcp = new Client({ name: "fixture", version: "1" });
     await mcp.connect(

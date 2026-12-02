@@ -60,6 +60,38 @@ test("ACP accepts one terminal result through scoped MCP and ignores replayed hi
   );
   assert.equal(events.at(-1).status, "accepted");
 });
+test("ACP selects the advertised model before prompting new and loaded sessions", async (t) => {
+  for (const sessionId of [undefined, "fixture"])
+    for (const [model, expected] of [
+      [undefined, "fixture/fast:0"],
+      ["fixture/fast", "fixture/fast:0"],
+      ["fixture/full", "fixture/full:1"],
+    ]) {
+      const { invoke, events } = setup(t, {
+        sessionId,
+        model,
+        prompt: "model-status",
+      });
+      await invoke();
+      assert.equal(events.find((e) => e.type === "message").text, expected);
+    }
+});
+test("ACP does not prompt after an unavailable, rejected or unconfirmed selection", async (t) => {
+  for (const [sessionId, model] of [
+    ["no-selector", "fixture/full"],
+    [undefined, "unknown"],
+    [undefined, "fixture/rejected"],
+    [undefined, "fixture/ignored"],
+  ]) {
+    const { invoke, events } = setup(t, {
+      sessionId,
+      model,
+      prompt: "model-status",
+    });
+    await assert.rejects(invoke, { code: "RUNDOWN_ACP_MODEL" });
+    assert.ok(!events.some((e) => e.type === "prompt" || e.type === "message"));
+  }
+});
 test("ACP distinguishes a normal turn without submission from disconnect", async (t) => {
   const { invoke } = setup(t, { prompt: "no-result" });
   assert.equal((await invoke()).status, "no-result");

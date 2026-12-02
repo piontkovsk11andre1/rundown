@@ -1,5 +1,7 @@
 # Invoking an ACP agent
 
+**Model selection.** Pass `model` in the invocation options to request an exact model value ID offered by the agent (for example, `model: "provider/model"` if advertised). Rundown checks the session’s model selector on creation or resume and confirms changes before sending the prompt. An unavailable or unconfirmed choice fails with `RUNDOWN_ACP_MODEL`. Omit `model` to keep the current selection.
+
 Import `invokeAcp` from `@p10i/rundown/acp` in a JavaScript module, or bind that subpath as a `javascript` dependency of a Markdown module. Pass the current Rundown invocation context as the first argument. Each call starts a stdio child and opens one new or resumed session for one prompt.
 
 ```js

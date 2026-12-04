@@ -27,7 +27,11 @@
 - Document callable authoring contracts, observability and testing through the
   shared CLI/MCP reference and Skill; simplify the callback example and ship tests.
 
-## 2.0.0-rc.4 — unreleased
+## 2.0.0-rc.5 — unreleased
+
+- Update the lockfile to use patched versions of `cross-spawn` (7.1.2) and `minimatch` (11.0.10).
+
+## 2.0.0-rc.4
 
 - Select an advertised ACP model per invocation before prompting a new or resumed session.
 

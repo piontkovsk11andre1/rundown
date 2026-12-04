@@ -1,6 +1,6 @@
 # Rundown reference
 
-Version 2.0.0-rc.4.
+Version 2.0.0-rc.5.
 
 ## Commands
 

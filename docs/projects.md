@@ -9,7 +9,7 @@ dependency declarations with Rundown configuration:
   "private": true,
   "type": "module",
   "dependencies": {
-    "@p10i/rundown": "2.0.0-rc.6"
+    "@p10i/rundown": "2.0.0-rc.7"
   },
   "rundown": {
     "commands": "./automation/commands.md",

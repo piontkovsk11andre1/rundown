@@ -27,7 +27,11 @@
 - Document callable authoring contracts, observability and testing through the
   shared CLI/MCP reference and Skill; simplify the callback example and ship tests.
 
-## 2.0.0-rc.6 — unreleased
+## 2.0.0-rc.7 — unreleased
+
+- Publish any matching `v<version>` tag, stable or prerelease, to npm’s `latest` dist-tag.
+
+## 2.0.0-rc.6
 
 - Upgrade the OpenTelemetry SDK to remove deprecated trace SDK and Jaeger propagator dependencies.
 

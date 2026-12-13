@@ -1,6 +1,6 @@
 {
   "name": "@p10i/rundown",
-  "version": "2.0.0-rc.5",
+  "version": "2.0.0-rc.6",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/piontkovsk11andre1/rundown.git"
@@ -101,9 +101,8 @@
     "@jridgewell/gen-mapping": "^0.3.8",
     "@jridgewell/trace-mapping": "^0.3.25",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "@opentelemetry/api": "^1.9.0",
-    "@opentelemetry/api-logs": "0.223.0",
-    "@opentelemetry/sdk-node": "0.223.0",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/sdk-node": "0.302.0",
     "@p10i/do-md": "2.0.0-rc.2",
     "acorn": "8.15.0",
     "ajv": "^8.17.1",
@@ -111,9 +110,9 @@
     "string-width": "4.2.3"
   },
   "devDependencies": {
-    "@opentelemetry/sdk-logs": "0.223.0",
-    "@opentelemetry/sdk-metrics": "2.12.0",
-    "@opentelemetry/sdk-trace": "2.12.0",
+    "@opentelemetry/sdk-logs": "3.1.2",
+    "@opentelemetry/sdk-metrics": "3.1.2",
+    "@opentelemetry/sdk-trace": "3.1.2",
     "@types/node": "^24.0.0",
     "eslint": "^10.0.0",
     "globals": "^16.0.0",

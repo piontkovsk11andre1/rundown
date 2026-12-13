@@ -27,7 +27,11 @@
 - Document callable authoring contracts, observability and testing through the
   shared CLI/MCP reference and Skill; simplify the callback example and ship tests.
 
-## 2.0.0-rc.5 — unreleased
+## 2.0.0-rc.6 — unreleased
+
+- Upgrade the OpenTelemetry SDK to remove deprecated trace SDK and Jaeger propagator dependencies.
+
+## 2.0.0-rc.5
 
 - Update the lockfile to use patched versions of `cross-spawn` (7.1.2) and `minimatch` (11.0.10).
 

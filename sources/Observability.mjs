@@ -5,8 +5,8 @@ import {
   SpanStatusCode,
   propagation,
   ROOT_CONTEXT,
+  logs,
 } from "@opentelemetry/api";
-import { logs } from "@opentelemetry/api-logs";
 import { RundownError } from "./Error.mjs";
 import { VERSION } from "./Metadata.mjs";
 

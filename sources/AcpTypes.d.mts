@@ -8,7 +8,30 @@ export interface AcpConnection {
   authMethod?: string;
 }
 export interface AcpEvent {
-  type: "session" | "prompt" | "message" | "tool" | "callback" | "end";
+  type:
+    | "session"
+    | "prompt"
+    | "message"
+    | "tool"
+    | "callback"
+    | "end"
+    | "usage"
+    | "configuration"
+    | "plan";
+  model?: string;
+  agentName?: string;
+  agentVersion?: string;
+  durationMs?: number;
+  entries?: number;
+  contextUsed?: number;
+  contextSize?: number;
+  cost?: number;
+  currency?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  cachedReadTokens?: number;
+  cachedWriteTokens?: number;
   sessionId?: string;
   text?: string;
   name?: string;

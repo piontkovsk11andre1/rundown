@@ -27,7 +27,11 @@
 - Document callable authoring contracts, observability and testing through the
   shared CLI/MCP reference and Skill; simplify the callback example and ship tests.
 
-## 2.0.0-rc.7 — unreleased
+## 2.0.0-rc.8 — unreleased
+
+- Add live operation observation and ACP model, usage, cost and tool activity telemetry.
+
+## 2.0.0-rc.7
 
 - Publish any matching `v<version>` tag, stable or prerelease, to npm’s `latest` dist-tag.
 

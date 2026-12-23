@@ -173,6 +173,7 @@ export class Registration {
     this.controller = new AbortController();
     this.signal = AbortSignal.any([context.signal, this.controller.signal]);
     this.parentContext = otelContext.active();
+    this.restoreOperation = context.observability.capture();
     /** @type {import('./types.mjs').Registration['state']} */
     this.state = "open";
     this.pending = 0;
@@ -260,21 +261,23 @@ export class Registration {
           incoming.spanId !== owner?.spanId
             ? [{ context: incoming }]
             : [];
-        return activeCallback.run(this, () =>
-          this.context.observability.span(
-            "rundown.callback",
-            { invocationId: this.context.id, callback: name },
-            () =>
-              withinInvocation(this.context, () =>
-                definition.handler(value, {
-                  signal: callSignal,
-                  invocationId: this.context.id,
-                  log: this.context.log,
-                  metrics: this.context.metrics,
-                }),
-              ),
-            this.parentContext,
-            { links },
+        return this.restoreOperation(() =>
+          activeCallback.run(this, () =>
+            this.context.observability.span(
+              "rundown.callback",
+              { invocationId: this.context.id, callback: name },
+              () =>
+                withinInvocation(this.context, () =>
+                  definition.handler(value, {
+                    signal: callSignal,
+                    invocationId: this.context.id,
+                    log: this.context.log,
+                    metrics: this.context.metrics,
+                  }),
+                ),
+              this.parentContext,
+              { links },
+            ),
           ),
         );
       })

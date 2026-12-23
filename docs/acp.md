@@ -1,5 +1,11 @@
 # Invoking an ACP agent
 
+## Observing operations
+
+Supply `observe(event)` to `Runtime` or to a shared `Observability` instance. When providing an existing `observability` instance, configure the observer there. `context.operation(name, fields, work)` emits `.started` and `.finished` events and an OpenTelemetry span. `context.observe(type, fields)` adds an event inside that operation. Events carry invocation, operation and parent operation IDs independently of any exporter; trace and span IDs appear when available. Observer failures are ignored. Provide only safe metadata in custom fields.
+
+ACP emits session, prompt, message, callback, tool, configuration, plan count and usage events. The observer and span events omit prompt and message text unless the host opts in with `captureContent: true` or `RUNDOWN_CAPTURE_CONTENT=1`. The separately supplied `record` hook still receives visible text. Tool titles, arguments, private reasoning, raw configuration and plan contents are excluded. `acp.session.*` histograms sample reported context size, utilization, cumulative cost by currency and session token totals. Never sum snapshots to estimate per-turn usage. A turn may finish before the agent sends usage.
+
 **Model selection.** Pass `model` in the invocation options to request an exact model value ID offered by the agent (for example, `model: "provider/model"` if advertised). Rundown checks the session’s model selector on creation or resume and confirms changes before sending the prompt. An unavailable or unconfirmed choice fails with `RUNDOWN_ACP_MODEL`. Omit `model` to keep the current selection.
 
 Import `invokeAcp` from `@p10i/rundown/acp` in a JavaScript module, or bind that subpath as a `javascript` dependency of a Markdown module. Pass the current Rundown invocation context as the first argument. Each call starts a stdio child and opens one new or resumed session for one prompt.

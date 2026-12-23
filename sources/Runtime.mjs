@@ -25,7 +25,9 @@ export class Runtime {
     {
       cwd = process.cwd(),
       io = new NodeFilesystem(),
-      observability = new Observability(),
+      observe,
+      captureContent,
+      observability = new Observability({ observe, captureContent }),
       callbackHost = new CallbackHost(),
       adapters = {},
       graceMs = 5000,
@@ -84,6 +86,9 @@ export class Runtime {
       ...scoped,
       adapters: this.adapters,
       observability: this.observability,
+      operation: (name, fields, work) =>
+        this.observability.span(name, { ...fields, invocationId: id }, work),
+      observe: (name, fields) => this.observability.observe(name, fields),
       registrations: new Set(),
       views: new Set(),
       fail: (error) => {

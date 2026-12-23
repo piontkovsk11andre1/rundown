@@ -7,43 +7,46 @@ const agent = {
   command: process.execPath,
   args: [fileURLToPath(new URL("./fixtures/acp-agent.mjs", import.meta.url))],
 };
-function setup(t, options) {
+function setup(t, options, runtimeOptions) {
   const events = [],
     calls = [];
-  const runtime = new Runtime({
-    commands: new Map([
-      [
-        "agent",
-        {
-          name: "agent",
-          parameters: [],
-          surfaces: ["*"],
-          validate() {},
-          handler: (_args, context) =>
-            invokeAcp(context, agent, {
-              prompt: "submit",
-              record: (e) => events.push(e),
-              terminal: "submit",
-              callbacks: {
-                submit: {
-                  inputSchema: {
-                    type: "object",
-                    properties: { text: { type: "string" } },
-                    required: ["text"],
-                  },
-                  handler: ({ text }) => {
-                    calls.push(text);
-                    if (text === "bad") throw Error("Try again");
-                    return text;
+  const runtime = new Runtime(
+    {
+      commands: new Map([
+        [
+          "agent",
+          {
+            name: "agent",
+            parameters: [],
+            surfaces: ["*"],
+            validate() {},
+            handler: (_args, context) =>
+              invokeAcp(context, agent, {
+                prompt: "submit",
+                record: (e) => events.push(e),
+                terminal: "submit",
+                callbacks: {
+                  submit: {
+                    inputSchema: {
+                      type: "object",
+                      properties: { text: { type: "string" } },
+                      required: ["text"],
+                    },
+                    handler: ({ text }) => {
+                      calls.push(text);
+                      if (text === "bad") throw Error("Try again");
+                      return text;
+                    },
                   },
                 },
-              },
-              ...options,
-            }),
-        },
-      ],
-    ]),
-  });
+                ...options,
+              }),
+          },
+        ],
+      ]),
+    },
+    runtimeOptions,
+  );
   t.after(() => runtime.close());
   return { invoke: () => runtime.invoke("agent"), events, calls };
 }
@@ -59,6 +62,47 @@ test("ACP accepts one terminal result through scoped MCP and ignores replayed hi
     ["visible"],
   );
   assert.equal(events.at(-1).status, "accepted");
+});
+test("live observation isolates content and emits session usage and tool metadata", async (t) => {
+  const seen = [];
+  const { invoke } = setup(
+    t,
+    { prompt: "no-result" },
+    {
+      observe: (e) => {
+        seen.push(e);
+        throw Error("offline");
+      },
+    },
+  );
+  assert.equal((await invoke()).status, "no-result");
+  const fields = (type) =>
+    seen.filter((e) => e.type === type).map((e) => e.attributes);
+  assert.equal(fields("acp.session")[0].model, "fixture/fast");
+  assert.equal(fields("acp.usage")[0].cost, 0.01);
+  assert.equal(fields("acp.usage")[1].inputTokens, 5);
+  assert.equal(fields("acp.usage")[1].cachedReadTokens, 0);
+  assert.ok(fields("acp.tool")[1].durationMs >= 0);
+  assert.equal(fields("acp.session.finished")[0].outcome, "no-result");
+  assert.equal(fields("acp.prompt")[0].text, undefined);
+  assert.doesNotMatch(JSON.stringify(seen), /visible|private/);
+  const detailed = [];
+  await setup(
+    t,
+    { prompt: "no-result" },
+    {
+      captureContent: true,
+      observe: async (e) => {
+        detailed.push(e);
+        throw Error("offline");
+      },
+    },
+  ).invoke();
+  assert.equal(
+    detailed.find((e) => e.type === "acp.message").attributes.text,
+    "visible",
+  );
+  assert.doesNotMatch(JSON.stringify(detailed), /private/);
 });
 test("ACP selects the advertised model before prompting new and loaded sessions", async (t) => {
   for (const sessionId of [undefined, "fixture"])

@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
 import {
   context as otelContext,
   metrics,
@@ -6,6 +8,7 @@ import {
   propagation,
   ROOT_CONTEXT,
   logs,
+  isSpanContextValid,
 } from "@opentelemetry/api";
 import { RundownError } from "./Error.mjs";
 import { VERSION } from "./Metadata.mjs";
@@ -116,8 +119,12 @@ export const tracedFetch = (input, init) => {
 
 /** Invocation-aware logging/metrics facade. Sink injection supports deterministic tests. */
 export class Observability {
-  /** @param {{sink?:(record:Record<string,unknown>&{timestamp:string,level:import('./types.mjs').LogLevel,message:string,invocationId:string})=>void,env?:NodeJS.ProcessEnv}} [options] */
-  constructor({ sink, env = process.env } = {}) {
+  /** @type {AsyncLocalStorage<{identity:Pick<import('./types.mjs').ExecutionEvent,'invocationId'|'operationId'|'parentOperationId'|'traceId'|'spanId'>,span:import('@opentelemetry/api').Span,outcome:string}>} */
+  #scope = new AsyncLocalStorage();
+  /** @param {{sink?:(record:Record<string,unknown>&{timestamp:string,level:import('./types.mjs').LogLevel,message:string,invocationId:string})=>void,env?:NodeJS.ProcessEnv,observe?:import('./types.mjs').Observer,captureContent?:boolean}} [options] */
+  constructor({ sink, env = process.env, observe, captureContent } = {}) {
+    this.observer = observe;
+    this.captureContent = captureContent ?? env.RUNDOWN_CAPTURE_CONTENT === "1";
     this.sink = sink;
     this.level = /** @type {import('./types.mjs').LogLevel} */ (
       env.RUNDOWN_LOG_LEVEL ?? "info"
@@ -138,6 +145,49 @@ export class Observability {
     this.logger = logs.getLogger("@p10i/rundown", VERSION);
     /** @type {Map<string,import('./types.mjs').Counter|import('./types.mjs').Histogram>} */
     this.instruments = new Map();
+  }
+  current() {
+    const s = this.#scope.getStore();
+    return s ? { ...s.identity } : undefined;
+  }
+  /** Restore both the local observation scope and trace when a callback crosses transports. */
+  capture() {
+    const scope = this.#scope.getStore(),
+      parent = otelContext.active();
+    /** @template T @param {()=>T} work @returns {T} */
+    const restore = (work) =>
+      otelContext.with(parent, () =>
+        scope ? this.#scope.run(scope, work) : work(),
+      );
+    return restore;
+  }
+  /** @param {string} value */
+  outcome(value) {
+    const s = this.#scope.getStore();
+    if (s) s.outcome = value;
+  }
+  /** @param {string} type @param {Record<string,unknown>} fields */
+  observe(type, fields = {}) {
+    const s = this.#scope.getStore();
+    if (!s || (!this.observer && !s.span.isRecording())) return;
+    try {
+      const clean = Object.fromEntries(
+        Object.entries(fields).filter(([, v]) => v !== undefined),
+      );
+      if (s.span.isRecording()) s.span.addEvent(type, attributes(clean));
+      if (this.observer)
+        Promise.resolve(
+          this.observer({
+            id: randomUUID(),
+            timestamp: new Date().toISOString(),
+            type,
+            ...s.identity,
+            attributes: structuredClone(clean),
+          }),
+        ).catch(() => {});
+    } catch {
+      /* Observation never changes the result. */
+    }
   }
   /** @param {string} invocationId @returns {{log:import('./types.mjs').Logger,metrics:import('./types.mjs').Metrics}} */
   scoped(invocationId) {
@@ -231,25 +281,58 @@ export class Observability {
     parentContext = otelContext.active(),
     options = {},
   ) {
+    const parent = this.current(),
+      operationId = randomUUID();
+    const invocationId = String(
+      fields.invocationId ??
+        parent?.invocationId ??
+        fields.runId ??
+        operationId,
+    );
     return this.tracer.startActiveSpan(
       name,
-      { ...options, attributes: attributes(fields) },
+      {
+        ...options,
+        attributes: attributes({ ...fields, operationId, invocationId }),
+      },
       parentContext,
       async (span) => {
-        try {
-          return await operation();
-        } catch (error) {
-          span.recordException(
-            error instanceof Error ? error : new Error(String(error)),
-          );
-          span.setStatus({
-            code: SpanStatusCode.ERROR,
-            message: error instanceof Error ? error.message : String(error),
-          });
-          throw error;
-        } finally {
-          span.end();
-        }
+        const sc = span.spanContext();
+        const identity = {
+          invocationId,
+          operationId,
+          parentOperationId: parent?.operationId,
+          ...(isSpanContextValid(sc)
+            ? { traceId: sc.traceId, spanId: sc.spanId }
+            : {}),
+        };
+        const scope = { identity, span, outcome: "completed" };
+        return this.#scope.run(scope, async () => {
+          const start = performance.now();
+          this.observe(`${name}.started`, fields);
+          try {
+            return await operation();
+          } catch (error) {
+            const code = error instanceof RundownError ? error.code : "";
+            scope.outcome = code.endsWith("TIMEOUT")
+              ? "timeout"
+              : code.endsWith("CANCELLED") ||
+                  (error instanceof Error && error.name === "AbortError")
+                ? "cancelled"
+                : "failed";
+            span.setStatus({ code: SpanStatusCode.ERROR });
+            span.setAttribute("error.type", code || scope.outcome);
+            throw error;
+          } finally {
+            span.setAttribute("outcome", scope.outcome);
+            this.observe(`${name}.finished`, {
+              ...fields,
+              outcome: scope.outcome,
+              durationMs: performance.now() - start,
+            });
+            span.end();
+          }
+        });
       },
     );
   }

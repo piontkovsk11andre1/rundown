@@ -71,6 +71,39 @@ async function reply({ id, method, params }) {
   const mode = params.prompt[0].text;
   if (mode === "hang") return;
   if (mode === "disconnect") return process.exit(0);
+  if (mode === "no-result") {
+    for (const update of [
+      {
+        sessionUpdate: "tool_call",
+        toolCallId: "t1",
+        title: "private title",
+        kind: "read",
+        status: "in_progress",
+        rawInput: { secret: "private-input" },
+      },
+      {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "t1",
+        status: "completed",
+      },
+      {
+        sessionUpdate: "usage_update",
+        used: 7,
+        size: 2048,
+        cost: { amount: 0.01, currency: "USD" },
+      },
+      {
+        sessionUpdate: "plan",
+        entries: [
+          { content: "private plan", priority: "high", status: "pending" },
+        ],
+      },
+    ])
+      send({
+        method: "session/update",
+        params: { sessionId: "fixture", update },
+      });
+  }
   send({
     method: "session/update",
     params: {
@@ -125,7 +158,15 @@ async function reply({ id, method, params }) {
       }
     await mcp.close();
   }
-  result({ stopReason: "end_turn" });
+  result({
+    stopReason: "end_turn",
+    usage: {
+      inputTokens: 5,
+      outputTokens: 2,
+      totalTokens: 7,
+      cachedReadTokens: 0,
+    },
+  });
 }
 createInterface({ input: process.stdin }).on("line", (line) => {
   reply(JSON.parse(line)).catch(() => process.exit(1));

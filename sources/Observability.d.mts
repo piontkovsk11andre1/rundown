@@ -26,6 +26,8 @@ export function environmentTraceContext(
 export const tracedFetch: typeof globalThis.fetch;
 export class Observability {
   constructor(options?: {
+    observe?: import("./types.mjs").Observer;
+    captureContent?: boolean;
     sink?: (
       record: Fields & {
         timestamp: string;
@@ -37,6 +39,20 @@ export class Observability {
     env?: NodeJS.ProcessEnv;
   });
   readonly tracer: Tracer;
+  readonly captureContent: boolean;
+  current():
+    | Pick<
+        import("./types.mjs").ExecutionEvent,
+        | "invocationId"
+        | "operationId"
+        | "parentOperationId"
+        | "traceId"
+        | "spanId"
+      >
+    | undefined;
+  observe(type: string, fields?: Fields): void;
+  outcome(value: string): void;
+  capture(): <T>(work: () => T) => T;
   readonly meter: Meter;
   scoped(invocationId: string): { log: Logger; metrics: Metrics };
   emit(

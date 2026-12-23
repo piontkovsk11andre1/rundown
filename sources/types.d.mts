@@ -9,6 +9,18 @@ export interface InvokeOptions {
 }
 export type LogLevel = "trace" | "debug" | "info" | "warn" | "error" | "fatal";
 export type Fields = Record<string, unknown>;
+export interface ExecutionEvent {
+  id: string;
+  type: string;
+  timestamp: string;
+  invocationId: string;
+  operationId: string;
+  parentOperationId?: string;
+  traceId?: string;
+  spanId?: string;
+  attributes: Fields;
+}
+export type Observer = (event: ExecutionEvent) => void;
 export type Logger = Record<
   LogLevel,
   (message: string, fields?: Fields) => void
@@ -118,6 +130,12 @@ export interface InvocationContext<
   callbacks: CallbackRegistrar;
   adapters: Adapters;
   observability: Observability;
+  operation<T>(
+    name: string,
+    fields: Fields,
+    work: () => T | Promise<T>,
+  ): Promise<T>;
+  observe(type: string, fields?: Fields): void;
   run<Input extends object, Output>(
     binding: ExternalAdapter<Input, Output>,
     input: Input & ExecutionContext,
@@ -158,6 +176,8 @@ export interface LoadOptions {
   outDir?: string;
 }
 export interface RuntimeOptions {
+  observe?: Observer;
+  captureContent?: boolean;
   cwd?: string;
   io?: IOAdapter;
   observability?: Observability;

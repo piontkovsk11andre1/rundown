@@ -10,6 +10,8 @@ import {
   ErrorCode,
   ListResourcesRequestSchema,
   ReadResourceRequestSchema,
+  ListPromptsRequestSchema,
+  GetPromptRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { describe, permits } from "./Catalog.mjs";
 import { diagnostic } from "./Error.mjs";
@@ -23,6 +25,7 @@ import {
 } from "./Observability.mjs";
 import { resourceDefinitions, readResource } from "./Knowledge.mjs";
 import { View } from "./Views.mjs";
+import { Template, Writer } from "@p10i/do-md";
 
 /** One protocol definition for stdio, command HTTP, and registration-scoped MCP.
  * @param {import('./InternalContracts.mjs').McpOptions} [options]
@@ -31,13 +34,22 @@ export function createMcpServer({
   runtime,
   registration,
   surface = "mcp",
+  serverInfo = { name: "rundown", version: VERSION },
+  instructions,
+  objectResults = false,
 } = {}) {
   if (!runtime && !registration)
     throw new TypeError("MCP requires a runtime or callback registration");
-  const server = new Server(
-    { name: "rundown", version: VERSION },
-    { capabilities: { tools: {}, ...(registration ? {} : { resources: {} }) } },
-  );
+  const prompts = registration ? undefined : runtime?.catalog.prompts;
+  const resources = runtime?.catalog.resources;
+  const server = new Server(serverInfo, {
+    instructions,
+    capabilities: {
+      tools: {},
+      ...(registration ? {} : { resources: {} }),
+      ...(prompts?.size ? { prompts: {} } : {}),
+    },
+  });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: registration
       ? registration.tools
@@ -52,11 +64,77 @@ export function createMcpServer({
             };
           }),
   }));
+  if (prompts?.size) {
+    server.setRequestHandler(ListPromptsRequestSchema, async () => ({
+      prompts: [...prompts.values()].map((p) => ({
+        name: p.name,
+        description: p.description,
+        arguments: p.arguments,
+      })),
+    }));
+    server.setRequestHandler(GetPromptRequestSchema, async (request) => {
+      const prompt = prompts.get(request.params.name),
+        args = request.params.arguments ?? {};
+      if (!prompt)
+        throw new McpError(ErrorCode.InvalidParams, "Unknown prompt");
+      for (const p of prompt.arguments)
+        if (p.required && !Object.hasOwn(args, p.name))
+          throw new McpError(
+            ErrorCode.InvalidParams,
+            `Missing argument: ${p.name}`,
+          );
+      for (const name of Object.keys(args))
+        if (!prompt.arguments.some((p) => p.name === name))
+          throw new McpError(
+            ErrorCode.InvalidParams,
+            `Unknown argument: ${name}`,
+          );
+      const writer = new Writer(args);
+      const resource = (/** @type {string} */ uri) => {
+        const entry = resources?.get(uri);
+        if (!entry)
+          throw new McpError(
+            ErrorCode.InvalidParams,
+            `Unknown catalog resource: ${uri}`,
+          );
+        return entry.text;
+      };
+      Template.compile(prompt.template).execute(writer, writer.context, args, {
+        resource,
+      });
+      return {
+        description: prompt.description,
+        messages: [
+          {
+            role: "user",
+            content: { type: "text", text: writer.toMarkdown() },
+          },
+        ],
+      };
+    });
+  }
   if (!registration) {
     server.setRequestHandler(ListResourcesRequestSchema, async () => ({
-      resources: resourceDefinitions(),
+      resources: [
+        ...resourceDefinitions(),
+        ...[...(resources?.values() ?? [])].map(
+          ({ uri, name, description }) => ({
+            uri,
+            name,
+            description,
+            mimeType: "text/markdown",
+          }),
+        ),
+      ],
     }));
     server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
+      const item = resources?.get(request.params.uri);
+      if (item)
+        return {
+          contents: [
+            { uri: item.uri, text: item.text, mimeType: "text/markdown" },
+          ],
+        };
       if (
         !resourceDefinitions().some(
           (resource) => resource.uri === request.params.uri,
@@ -88,6 +166,7 @@ export function createMcpServer({
             signal: extra.signal,
           });
       const text = jsonText(result instanceof View ? result.data : result);
+      const parsed = JSON.parse(text);
       return {
         content: [
           {
@@ -95,7 +174,13 @@ export function createMcpServer({
             text: result instanceof View ? result.render() : text,
           },
         ],
-        structuredContent: { result: JSON.parse(text) },
+        structuredContent:
+          objectResults &&
+          parsed &&
+          typeof parsed === "object" &&
+          !Array.isArray(parsed)
+            ? parsed
+            : { result: parsed },
       };
     } catch (error) {
       return {
@@ -218,9 +303,9 @@ export class McpHttpHost {
   }
 }
 
-/** @param {import('./Runtime.mjs').Runtime} runtime */
-export async function startStdio(runtime) {
-  const server = createMcpServer({ runtime });
+/** @param {import('./Runtime.mjs').Runtime} runtime @param {import('./InternalContracts.mjs').McpPresentation} [options] */
+export async function startStdio(runtime, options = {}) {
+  const server = createMcpServer({ ...options, runtime });
   await server.connect(new StdioServerTransport());
   return server;
 }
@@ -243,15 +328,29 @@ export async function startBridge(url) {
   });
   await withTraceContext(parent, () => client.connect(transport));
   const supportsResources = Boolean(client.getServerCapabilities()?.resources);
+  const supportsPrompts = Boolean(client.getServerCapabilities()?.prompts);
   const server = new Server(
     { name: "rundown-bridge", version: VERSION },
     {
       capabilities: {
         tools: {},
         ...(supportsResources ? { resources: {} } : {}),
+        ...(supportsPrompts ? { prompts: {} } : {}),
       },
     },
   );
+  if (supportsPrompts) {
+    server.setRequestHandler(ListPromptsRequestSchema, (request, extra) =>
+      withTraceContext(parent, () =>
+        client.listPrompts(request.params, { signal: extra.signal }),
+      ),
+    );
+    server.setRequestHandler(GetPromptRequestSchema, (request, extra) =>
+      withTraceContext(parent, () =>
+        client.getPrompt(request.params, { signal: extra.signal }),
+      ),
+    );
+  }
   if (supportsResources) {
     server.setRequestHandler(ListResourcesRequestSchema, (request, extra) =>
       withTraceContext(parent, () =>

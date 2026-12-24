@@ -2,6 +2,11 @@ import type { IOAdapter, DiagnosticLocation } from "@p10i/do-md";
 import type { Observability } from "./Observability.mjs";
 
 export type Surface = "cli" | "http" | "mcp" | "http-mcp";
+export interface McpPresentation {
+  serverInfo?: { name: string; version: string };
+  instructions?: string;
+  objectResults?: boolean;
+}
 export interface InvokeOptions {
   surface?: Surface;
   signal?: AbortSignal;
@@ -126,6 +131,11 @@ export interface InvocationContext<
 > extends CallbackContext {
   id: string;
   workdir: string;
+  surface: Surface;
+  service<T extends object>(
+    key: string,
+    create: () => T | Promise<T>,
+  ): Promise<T>;
   io: IOAdapter;
   callbacks: CallbackRegistrar;
   adapters: Adapters;
@@ -165,7 +175,21 @@ export interface Command {
     context: InvocationContext,
   ): unknown | Promise<unknown>;
 }
+export interface CatalogResource {
+  name: string;
+  uri: string;
+  source: string;
+  description: string;
+}
+export interface CatalogPrompt {
+  name: string;
+  description: string;
+  arguments: { name: string; required: boolean; description: string }[];
+  template: string;
+}
 export interface Catalog {
+  readonly resources?: ReadonlyMap<string, CatalogResource & { text: string }>;
+  readonly prompts?: ReadonlyMap<string, CatalogPrompt>;
   readonly entry: string;
   readonly commands: ReadonlyMap<string, Command>;
 }
@@ -213,6 +237,8 @@ export interface DocumentMember {
   sections: Record<string, unknown>;
 }
 export interface ParsedDocument {
+  resources: CatalogResource[];
+  prompts: CatalogPrompt[];
   title: string;
   description: string;
   source: string;

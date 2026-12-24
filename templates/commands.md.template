@@ -16,6 +16,22 @@ doc.scope("sections", doc => {
     untilElement(doc, "table", 2).as("introduction");
     doc.table().validate(columns(schema.connections)).as("connections");
     untilHeading(doc, 2, { stopAt: "table" }).as("documentation");
+  } else if (heading.value === 'Resources') {
+    untilElement(doc, 'table', 2).as('introduction');
+    doc.table().validate(columns(schema.resources)).as('resources');
+    untilHeading(doc, 2, { stopAt: 'table' }).as('documentation');
+  } else if (heading.value.startsWith('Prompt: ')) {
+    untilHeading(doc, 3).trim().notEmpty().as('description');
+    if (atHeading(doc, 3, 'Parameters')) {
+      doc.heading(3).as('parametersHeading');
+      untilElement(doc, 'table', 3).as('parametersIntroduction');
+      doc.table().validate(columns(schema.promptParameters)).as('parameters');
+      untilHeading(doc, 3, {stopAt:'table'}).as('afterParameters');
+    }
+    doc.heading(3).validate(named('Template')).as('templateHeading');
+    untilElement(doc, 'code_block', 3).as('templateIntroduction');
+    doc.codeBlock().validate(code('do-md')).as('template');
+    untilHeading(doc, 2, {stopAt:'code_block'}).as('documentation');
   } else if (heading.value.startsWith("Command: ")) {
     untilHeading(doc, 3, { names: fields }).trim().notEmpty().as("description");
 

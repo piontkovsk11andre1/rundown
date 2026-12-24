@@ -71,7 +71,7 @@ export function commandSchema(member) {
       : {};
   const properties = Object.fromEntries(
     member.parameters.map((p) => {
-      const type = types[p.type];
+      const type = p.type === "string?" ? ["string", "null"] : types[p.type];
       if (!type)
         throw new RundownError(
           "RUNDOWN_SCHEMA",

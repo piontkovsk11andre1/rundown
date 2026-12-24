@@ -216,6 +216,8 @@ function boundDocument(reader, source, url, kind) {
     description: reader.context.description,
     sections: {},
     members: [],
+    resources: [],
+    prompts: [],
     source,
     url,
     kind,
@@ -236,7 +238,7 @@ function boundDocument(reader, source, url, kind) {
       end: text.pointAt(slot.sourceOffsetEnd),
     };
   };
-  /** @param {import('./InternalContracts.mjs').BoundSection} section @param {'dependencies'|'constants'|'connections'|'options'|'parameters'|'returns'} field @param {string} prefix */
+  /** @param {import('./InternalContracts.mjs').BoundSection} section @param {'dependencies'|'constants'|'connections'|'options'|'parameters'|'returns'|'resources'} field @param {string} prefix */
   const table = (section, field, prefix) => {
     const value = section[field];
     if (!value) return undefined;
@@ -253,6 +255,69 @@ function boundDocument(reader, source, url, kind) {
   ]);
   for (const [index, section] of reader.context.sections.entries()) {
     const prefix = `sections[${index}]`;
+    if (section.resources) {
+      const resources = table(section, "resources", prefix);
+      const node = nodes.get(position(`${prefix}.resources`).start.offset);
+      for (const [i, row] of rows(
+        resources,
+        COLUMNS.resources,
+        document,
+        true,
+      ).entries()) {
+        const cell =
+          node?.type === "table" ? node.rows[i][2].children[0] : undefined;
+        const source = cell?.type === "link" ? cell.url : row.Source;
+        if (!row.Name || !URL.canParse(row.URI) || !source)
+          fail(
+            document,
+            "Expected resource name, URI and source",
+            resources?.position,
+          );
+        document.resources.push({
+          name: row.Name,
+          uri: row.URI,
+          source,
+          description: row.Description,
+        });
+      }
+    }
+    if (section.template) {
+      const name = section.heading.slice("Prompt: ".length),
+        at = position(`${prefix}.heading`);
+      if (!/^[a-zA-Z][\w-]*$/.test(name))
+        fail(document, `Invalid prompt name: ${name}`, at);
+      const names = new Set();
+      const args = rows(
+        table(section, "parameters", prefix),
+        COLUMNS.promptParameters,
+        document,
+      ).map((p) => {
+        identifier(p.Name, document, at);
+        if (
+          names.has(p.Name) ||
+          p.Type !== "string" ||
+          !["yes", "no"].includes(p.Required.toLowerCase())
+        )
+          fail(
+            document,
+            `Invalid or duplicate prompt parameter: ${p.Name}`,
+            at,
+          );
+        names.add(p.Name);
+        return {
+          name: p.Name,
+          required: p.Required.toLowerCase() === "yes",
+          description: p.Description,
+        };
+      });
+      Template.wrap(section.template.value, url);
+      document.prompts.push({
+        name,
+        description: section.description ?? "",
+        arguments: args,
+        template: section.template.value,
+      });
+    }
     const other = kind === "commands" ? "Method: " : "Command: ";
     if (section.heading.startsWith(other))
       fail(

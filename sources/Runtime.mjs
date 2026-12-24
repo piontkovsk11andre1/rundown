@@ -44,6 +44,8 @@ export class Runtime {
     this.graceMs = graceMs;
     /** @type {Map<string,import('./InternalContracts.mjs').ActiveInvocation>} */
     this.active = new Map();
+    /** @type {Map<string, Promise<object>>} */
+    this.services = new Map();
     this.closed = false;
     /** @type {Promise<void>|undefined} */
     this.closing = undefined;
@@ -81,6 +83,27 @@ export class Runtime {
       id,
       invocationId: id,
       workdir: this.cwd,
+      surface,
+      service: async (key, create) => {
+        if (context.finished || this.closed)
+          throw new RundownError("RUNDOWN_SHUTDOWN", "Service scope is closed");
+        controller.signal.throwIfAborted();
+        if (typeof key !== "string" || !key.trim())
+          throw TypeError("Expected a service name");
+        let pending = this.services.get(key);
+        if (!pending) {
+          pending = Promise.resolve()
+            .then(create)
+            .catch((error) => {
+              this.services.delete(key);
+              throw error;
+            });
+          this.services.set(key, pending);
+        }
+        return /** @type {Awaited<ReturnType<typeof create>>} */ (
+          await abortable(pending, controller.signal)
+        );
+      },
       io: this.io,
       signal: controller.signal,
       ...scoped,
@@ -287,7 +310,34 @@ export class Runtime {
                 "Runtime cleanup deadline expired",
               ),
             );
+      const services = await bounded(
+        Promise.allSettled(
+          [...this.services.values()].reverse().map(async (pending) => {
+            const service = await pending.catch(() => null);
+            if (
+              service &&
+              "close" in service &&
+              typeof service.close === "function"
+            )
+              await service.close();
+          }),
+        ),
+        remaining(deadline),
+      );
+      this.services.clear();
       await this.callbackHost.close({ deadline });
+      if (!services.completed)
+        throw new RundownError(
+          "RUNDOWN_CLEANUP_TIMEOUT",
+          "Runtime service cleanup timed out",
+        );
+      const failedService = services.value.find((s) => s.status === "rejected");
+      if (failedService)
+        throw new RundownError(
+          "RUNDOWN_CLEANUP_FAILED",
+          "Runtime service cleanup failed",
+          { cause: failedService.reason },
+        );
       if (!result.completed)
         throw new RundownError(
           "RUNDOWN_CLEANUP_TIMEOUT",

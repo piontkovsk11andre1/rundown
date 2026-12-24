@@ -1,11 +1,17 @@
 import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import type { Runtime, Registration } from "./index.mjs";
-export function createMcpServer(options: {
-  runtime?: Runtime;
-  registration?: Registration;
-  surface?: "mcp" | "http-mcp";
-}): Server;
-export function startStdio(runtime: Runtime): Promise<Server>;
+export type McpPresentation = import("./types.mjs").McpPresentation;
+export function createMcpServer(
+  options: McpPresentation & {
+    runtime?: Runtime;
+    registration?: Registration;
+    surface?: "mcp" | "http-mcp";
+  },
+): Server;
+export function startStdio(
+  runtime: Runtime,
+  options?: McpPresentation,
+): Promise<Server>;
 export function startBridge(url: string): Promise<{ close(): Promise<void> }>;
 export class McpHttpHost {
   handle(

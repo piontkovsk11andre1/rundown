@@ -7,7 +7,7 @@ import { parseMarkdown, flattenInlines } from "@p10i/do-md/markdown";
 import { SourceText, Template } from "@p10i/do-md";
 import { TraceMap, originalPositionFor } from "@jridgewell/trace-mapping";
 import { compileFile, compile } from "./Compiler.mjs";
-import { discover } from "./Catalog.mjs";
+import { discover, declarations } from "./Catalog.mjs";
 import { resolveDocument } from "./Loader.mjs";
 import { commandSchema } from "./Validation.mjs";
 import { isDocumentSpecifier, nativeSpecifier } from "./Paths.mjs";
@@ -324,6 +324,7 @@ export async function checkProject({
   async function visitCatalog(url) {
     if (catalogs.has(url.href)) return;
     catalogs.add(url.href);
+    const metadata = declarations();
     const seen = new Set();
     /** @type {Map<string,Unit>} */ const names = new Map();
     /** @type {Unit[]} */ const group = [];
@@ -338,6 +339,7 @@ export async function checkProject({
       if (seen.has(current.href)) return;
       seen.add(current.href);
       const unit = load(current, "commands");
+      await metadata.add(unit.document);
       group.push(unit);
       for (const member of unit.document.members) {
         const prior = names.get(member.name);

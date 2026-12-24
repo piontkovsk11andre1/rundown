@@ -170,7 +170,9 @@ function cliArguments(command, argv) {
         `Repeated argument: ${parameter.name}`,
         { status: 400 },
       );
-    if (["string", "path"].includes(parameter.type))
+    if (parameter.type === "string?")
+      args[parameter.name] = value === "null" ? null : value;
+    else if (["string", "path"].includes(parameter.type))
       args[parameter.name] = value;
     else {
       try {

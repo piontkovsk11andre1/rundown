@@ -170,3 +170,36 @@ the supplied Rundown entry declarations.
 
 Long-running hosts still require a restart to load changed definitions/modules,
 including newly generated commands. CLI invocations naturally start fresh.
+
+## Runtime services and MCP catalogs
+
+Use `await context.service('package.service', create)` inside a handler to share a service across requests in one Runtime. Concurrent callers share a single initialization. A failed initializer can be retried. Runtime shutdown invokes each service’s optional `close()` and awaits cleanup within the shutdown grace period. Use runtime-owned values such as `context.workdir` when initializing; invocation signals and callback registrations expire with their request. `context.surface` identifies the calling interface.
+
+An optional `## Resources` table and `## Prompt: name` sections in a command catalog are composed through Connections. The source of a static Markdown resource is resolved relative to its catalog. Prompt parameters are strings; omit the Parameters section when there are none. A prompt renders one user message on request. The trusted do-md template can include declared resources by URI.
+
+````md
+## Resources
+
+| Name  | URI         | Source            | Description               |
+| ----- | ----------- | ----------------- | ------------------------- |
+| Guide | app://guide | [Guide](Guide.md) | Application instructions. |
+
+## Prompt: explain
+
+Explain a topic using the application guide.
+
+### Parameters
+
+| Name  | Type   | Required | Description       |
+| ----- | ------ | -------- | ----------------- |
+| topic | string | Yes      | Topic to explain. |
+
+### Template
+
+```do-md
+{% doc.writeRaw(options.resource('app://guide')); %}
+Explain: {% doc.writeRaw(data.topic); %}
+```
+````
+
+Use `string?` in a command parameter's Type column to accept a string or JSON null. The Required column independently controls omission.

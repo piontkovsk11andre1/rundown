@@ -27,7 +27,11 @@
 - Document callable authoring contracts, observability and testing through the
   shared CLI/MCP reference and Skill; simplify the callback example and ship tests.
 
-## 2.0.0-rc.8 — unreleased
+## 2.0.0-rc.9 — unreleased
+
+- Share runtime services between commands, and declare MCP resources and prompts alongside tools in connected catalogs.
+
+## 2.0.0-rc.8
 
 - Add live operation observation and ACP model, usage, cost and tool activity telemetry.
 

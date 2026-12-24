@@ -1,6 +1,8 @@
 /** Shared authoring vocabulary consumed by parsers, scaffolds and reference output. */
 export const COLUMNS = Object.freeze({
   connections: Object.freeze(["File", "Description"]),
+  resources: Object.freeze(["Name", "URI", "Source", "Description"]),
+  promptParameters: Object.freeze(["Name", "Type", "Required", "Description"]),
   dependencies: Object.freeze(["Source", "Kind", "Binding", "Description"]),
   constants: Object.freeze(["Name", "Value", "Description"]),
   options: Object.freeze(["Option", "Value"]),

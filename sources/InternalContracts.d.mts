@@ -42,6 +42,8 @@ export interface BoundSection {
   dependencies?: TableValue;
   constants?: TableValue;
   connections?: TableValue;
+  resources?: TableValue;
+  template?: Omit<Body, "position">;
   options?: TableValue;
   parameters?: TableValue;
   returns?: TableValue;
@@ -79,6 +81,8 @@ export interface DraftMember {
   surfaces?: string[];
 }
 export interface DraftDocument {
+  resources: import("./types.mjs").CatalogResource[];
+  prompts: import("./types.mjs").CatalogPrompt[];
   title: string;
   description: string;
   source: string;
@@ -128,7 +132,9 @@ export interface HttpOptions {
   publicURL?: string;
   allowedOrigins?: string[];
 }
-export interface McpOptions {
+import type { McpPresentation } from "./types.mjs";
+export type { McpPresentation };
+export interface McpOptions extends McpPresentation {
   runtime?: import("./Runtime.mjs").Runtime;
   registration?: Registration;
   surface?: "mcp" | "http-mcp";
